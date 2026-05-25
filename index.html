@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dartkönige Cloud Liga Manager</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+
+:root{
+    --gold:#d4af37;
+    --dark:#0d0d0d;
+    --card:#1b1b1b;
+    --green:#00c853;
+    --blue:#0099ff;
+    --red:#ff2f2f;
+    --yellow:#ffc400;
+}
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    background:#0a0a0a;
+    color:white;
+    font-family:'Orbitron',sans-serif;
+    padding:20px;
+}
+
+.container{
+    max-width:1600px;
+    margin:auto;
+}
+
+.logo{
+    text-align:center;
+    font-size:80px;
+    color:var(--gold);
+}
+
+h1{
+    text-align:center;
+    color:var(--gold);
+    margin-bottom:10px;
+}
+
+.subtitle{
+    text-align:center;
+    margin-bottom:30px;
+    color:#bbb;
+}
+
+.card{
+    background:var(--card);
+    border:2px solid var(--gold);
+    border-radius:20px;
+    padding:20px;
+    margin-bottom:25px;
+}
+
+button{
+    background:var(--gold);
+    border:none;
+    padding:10px 18px;
+    border-radius:12px;
+    font-weight:bold;
+    cursor:pointer;
+    margin:5px;
+}
+
+button:hover{
+    opacity:0.9;
+}
+
+.saved{
+    background:var(--green)!important;
+    color:white;
+}
+
+input,select{
+    padding:10px;
+    border-radius:10px;
+    border:none;
+    margin:5px;
+    background:#252525;
+    color:white;
+}
+
+.flex{
+    display:flex;
+    gap:20px;
+    flex-wrap:wrap;
+}
+
+.league{
+    flex:1;
+    min-width:400px;
+}
+
+.player{
+    background:#222;
+    padding:10px;
+    border-radius:10px;
+    margin-bottom:10px;
+    display:flex;
+    justify-content:space-between;
+}
+
+.match{
+    background:#222;
+    padding:15px;
+    border-radius:15px;
+    margin-bottom:15px;
+}
+
+.hidden{
+    display:none;
+}
+
+.toggle{
+    width:100%;
+    text-align:left;
+    font-size:18px;
+}
+
+.stats{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(250px,1fr));
+    gap:20px;
+}
+
+.statcard{
+    background:#222;
+    border:1px solid var(--gold);
+    border-radius:15px;
+    padding:15px;
+}
+
+.first{
+    border-bottom:4px solid gold;
+}
+
+.second{
+    border-bottom:4px solid var(--blue);
+}
+
+.relegation{
+    border-top:4px solid var(--yellow);
+}
+
+.down{
+    border-top:4px solid var(--red);
+}
+
+th,td{
+    padding:10px;
+    border-bottom:1px solid #333;
+    text-align:center;
+}
+
+table{
+    width:100%;
+    border-collapse:collapse;
+}
+
+th{
+    color:var(--gold);
+}
+
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<div class="logo">👑</div>
+<h1>Dartkönige Liga Manager</h1>
+<p class="subtitle">Cloud Version mit Firebase & Discord OAuth</p>
+
+<div class="card">
+<h2>Verwaltung</h2>
+
+<input type="text" id="playerName" placeholder="Spielername">
+
+<select id="leagueSelect">
+<option>A-Liga</option>
+<option>B-Liga</option>
+<option>C-Liga</option>
+</select>
+
+<button onclick="addPlayer()">Spieler hinzufügen</button>
+<button onclick="generateMatches()">Spieltage generieren</button>
+<button onclick="discordLogin()">Discord Login</button>
+<button onclick="exportJSON()">JSON Export</button>
+
+</div>
+
+<div class="flex">
+
+<div class="league">
+<div class="card">
+<button class="toggle" onclick="toggle('aPlayers')">A-Liga Spieler ▼</button>
+<div id="aPlayers"></div>
+</div>
+<div class="card">
+<button class="toggle" onclick="toggle('aMatches')">A-Liga Spieltage ▼</button>
+<div id="aMatches"></div>
+</div>
+</div>
+
+<div class="league">
+<div class="card">
+<button class="toggle" onclick="toggle('bPlayers')">B-Liga Spieler ▼</button>
+<div id="bPlayers"></div>
+</div>
+<div class="card">
+<button class="toggle" onclick="toggle('bMatches')">B-Liga Spieltage ▼</button>
+<div id="bMatches"></div>
+</div>
+</div>
+
+<div class="league">
+<div class="card">
+<button class="toggle" onclick="toggle('cPlayers')">C-Liga Spieler ▼</button>
+<div id="cPlayers"></div>
+</div>
+<div class="card">
+<button class="toggle" onclick="toggle('cMatches')">C-Liga Spieltage ▼</button>
+<div id="cMatches"></div>
+</div>
+</div>
+
+</div>
+
+<div class="card">
+<h2>Spielerstatistiken</h2>
+<div id="stats" class="stats"></div>
+</div>
+
+</div>
+
+<script type="module">
+
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, doc, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getAuth, signInWithPopup, GithubAuthProvider } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+const firebaseConfig = {
+    apiKey: 'DEINE_API_KEY',
+    authDomain: 'DEIN_PROJEKT.firebaseapp.com',
+    projectId: 'DEIN_PROJEKT',
+    storageBucket: 'DEIN_BUCKET.appspot.com',
+    messagingSenderId: '123456789',
+    appId: 'APP_ID'
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+window.discordLogin = async function(){
+
+    const provider = new GithubAuthProvider();
+
+    try{
+
+        const result = await signInWithPopup(auth, provider);
+
+        alert('Eingeloggt als: ' + result.user.displayName);
+
+    }catch(error){
+
+        console.error(error);
+    }
+}
+
+let leagues = {
+    'A-Liga':[],
+    'B-Liga':[],
+    'C-Liga':[]
+};
+
+async function saveCloud(){
+
+    await setDoc(doc(db,'dartkoenige','ligen'),{
+        daten:leagues,
+        timestamp:Date.now()
+    });
+}
+
+window.addPlayer = async function(){
+
+    let name = document.getElementById('playerName').value.trim();
+    let league = document.getElementById('leagueSelect').value;
+
+    if(name === '') return;
+
+    leagues[league].push({
+        name:name,
+        points:0,
+        wins:0,
+        losses:0,
+        average:0,
+        highFinish:0
+    });
+
+    await saveCloud();
+
+    renderPlayers();
+    renderStats();
+
+    document.getElementById('playerName').value='';
+}
+
+window.generateMatches = function(){
+
+    ['A-Liga','B-Liga','C-Liga'].forEach(league=>{
+
+        let target = document.getElementById(
+            league[0].toLowerCase()+'Matches'
+        );
+
+        target.innerHTML='';
+
+        let round=1;
+
+        for(let i=0;i<leagues[league].length;i++){
+
+            for(let j=i+1;j<leagues[league].length;j++){
+
+                target.innerHTML += `
+                <div class="match">
+                <h3>Spieltag ${round}</h3>
+                <br>
+                ${leagues[league][i].name}
+                vs
+                ${leagues[league][j].name}
+                <br><br>
+                <button
+                id="btn_${league}_${i}_${j}"
+                onclick="markSaved('${league}',${i},${j})">
+                Speichern
+                </button>
+                </div>
+                `;
+
+                round++;
+            }
+        }
+    });
+}
+
+window.markSaved = function(league,i,j){
+
+    let button = document.getElementById(
+        `btn_${league}_${i}_${j}`
+    );
+
+    button.classList.add('saved');
+    button.innerText = 'Gespeichert';
+}
+
+function renderPlayers(){
+
+    ['A-Liga','B-Liga','C-Liga'].forEach(league=>{
+
+        let target = document.getElementById(
+            league[0].toLowerCase()+'Players'
+        );
+
+        target.innerHTML='';
+
+        leagues[league].forEach(player=>{
+
+            target.innerHTML += `
+            <div class="player">
+            ${player.name}
+            </div>
+            `;
+        });
+    });
+}
+
+function renderStats(){
+
+    let html='';
+
+    ['A-Liga','B-Liga','C-Liga'].forEach(league=>{
+
+        leagues[league].forEach(player=>{
+
+            html += `
+            <div class="statcard">
+            <h3>${player.name}</h3>
+            <p>${league}</p>
+            <p>Punkte: ${player.points}</p>
+            <p>Average: ${player.average}</p>
+            <p>High Finish: ${player.highFinish}</p>
+            </div>
+            `;
+        });
+    });
+
+    document.getElementById('stats').innerHTML = html;
+}
+
+window.exportJSON = function(){
+
+    let data = JSON.stringify(leagues,null,2);
+
+    let blob = new Blob([data],{type:'application/json'});
+
+    let a = document.createElement('a');
+
+    a.href = URL.createObjectURL(blob);
+
+    a.download = 'dartkoenige_cloud_backup.json';
+
+    a.click();
+}
+
+window.toggle = function(id){
+    document.getElementById(id).classList.toggle('hidden');
+}
+
+</script>
+
+</body>
+</html>
